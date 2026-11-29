@@ -1,0 +1,21 @@
+# Compiled output
+/dist
+/coverage
+
+# Dependencies
+/node_modules
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# OS & IDE
+.DS_Store
+.idea
+.vscode
