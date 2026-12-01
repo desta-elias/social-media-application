@@ -7,10 +7,14 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/theme_provider.dart';
 import '../../../core/widgets/app_avatar.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../authentication/presentation/auth_provider.dart';
+import '../../chat/presentation/providers/conversations_provider.dart';
+import '../../feed/presentation/feed_provider.dart';
 import '../../follows/data/follows_repository.dart';
+import '../../follows/presentation/follows_provider.dart';
 import '../../posts/presentation/post_providers.dart';
 import '../../posts/presentation/widgets/post_card.dart';
 import '../../users/data/users_repository.dart';
@@ -37,6 +41,8 @@ class ProfileScreen extends ConsumerWidget {
         ? ref.watch(myProfileProvider)
         : ref.watch(profileByUsernameProvider(username!));
 
+    final themeMode = isOwnProfile ? ref.watch(themeModeProvider) : null;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -48,13 +54,21 @@ class ProfileScreen extends ConsumerWidget {
             onPressed: () => _openUserSearch(context, ref),
             icon: const Icon(Icons.search_rounded),
           ),
-          if (isOwnProfile)
+          if (isOwnProfile) ...[
+            IconButton(
+              key: const ValueKey('profile-theme-button'),
+              tooltip: 'Appearance: ${themeModeLabel(themeMode!)}',
+              onPressed: () => showThemePickerSheet(context, ref),
+              icon: Icon(themeModeIcon(themeMode)),
+            ),
             PopupMenuButton<String>(
               onSelected: (value) async {
                 if (value == 'bookmarks') {
                   if (context.mounted) context.push(AppRoutes.bookmarks);
                 } else if (value == 'follow_requests') {
                   if (context.mounted) context.push(AppRoutes.followRequests);
+                } else if (value == 'theme') {
+                  if (context.mounted) await showThemePickerSheet(context, ref);
                 } else if (value == 'logout') {
                   await ref.read(authStateProvider.notifier).logout();
                 } else if (value == 'logout_all') {
@@ -65,29 +79,34 @@ class ProfileScreen extends ConsumerWidget {
                   }
                 }
               },
-              itemBuilder: (context) => const [
-                PopupMenuItem(
+              itemBuilder: (context) => [
+                const PopupMenuItem(
                   value: 'bookmarks',
                   child: Text('Saved Posts'),
                 ),
-                PopupMenuItem(
+                const PopupMenuItem(
                   value: 'follow_requests',
                   child: Text('Follow Requests'),
                 ),
                 PopupMenuItem(
+                  value: 'theme',
+                  child: Text('Appearance (${themeModeLabel(themeMode)})'),
+                ),
+                const PopupMenuItem(
                   value: 'health',
                   child: Text('Server Health'),
                 ),
-                PopupMenuItem(
+                const PopupMenuItem(
                   value: 'logout',
                   child: Text('Sign Out'),
                 ),
-                PopupMenuItem(
+                const PopupMenuItem(
                   value: 'logout_all',
                   child: Text('Sign Out All Devices'),
                 ),
               ],
             ),
+          ],
         ],
       ),
       body: profileAsync.when(
@@ -171,27 +190,43 @@ class _ProfileBody extends ConsumerStatefulWidget {
 
 class _ProfileBodyState extends ConsumerState<_ProfileBody> {
   bool _followInFlight = false;
+  bool _messageInFlight = false;
   ProfileFollowStatus? _followStatusOverride;
   int? _followersCountOverride;
 
-  void _onMessagePressed(BuildContext context) {
-    // Prepared with target user UUID for future Chat module navigation:
-    // e.g. context.push('${AppRoutes.chat}/direct/${widget.data.userId}');
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Messaging Coming Soon'),
-        content: Text(
-          'Direct messaging with @${widget.data.username} will be available once the Chat module is connected.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
+  @override
+  void didUpdateWidget(covariant _ProfileBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.data.userId != widget.data.userId ||
+        oldWidget.data.relationship.followStatus !=
+            widget.data.relationship.followStatus ||
+        oldWidget.data.stats.followersCount !=
+            widget.data.stats.followersCount) {
+      _followStatusOverride = null;
+      _followersCountOverride = null;
+    }
+  }
+
+  Future<void> _onMessagePressed(BuildContext context) async {
+    if (_messageInFlight) return;
+    setState(() => _messageInFlight = true);
+    try {
+      final conversation = await ref
+          .read(conversationsProvider.notifier)
+          .startDirectConversation(widget.data.userId);
+      if (mounted) {
+        setState(() => _messageInFlight = false);
+        if (context.mounted) {
+          context.push(AppRoutes.chatConversation(conversation.id));
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _messageInFlight = false);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
   }
 
   Future<void> _toggleFollow() async {
@@ -214,6 +249,10 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         });
         ref.invalidate(userPostsProvider(widget.data.userId));
         ref.invalidate(profileByUsernameProvider(widget.data.username));
+        ref.invalidate(myProfileProvider);
+        ref.invalidate(feedProvider);
+        ref.invalidate(followersListProvider);
+        ref.invalidate(followingListProvider);
       }
     } catch (e) {
       if (mounted) {
@@ -421,7 +460,10 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                       Expanded(
                         child: AppButton(
                           key: ValueKey('follow-btn-${data.userId}'),
-                          label: _followLabel(followStatus),
+                          label: _followLabel(
+                            followStatus,
+                            followsYou: data.relationship.followsYou,
+                          ),
                           isOutlined:
                               followStatus != ProfileFollowStatus.none,
                           isLoading: _followInFlight,
@@ -439,6 +481,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                           key: ValueKey('message-user-${data.userId}'),
                           label: 'Message',
                           isOutlined: true,
+                          isLoading: _messageInFlight,
                           icon: Icons.chat_bubble_outline_rounded,
                           onPressed: () => _onMessagePressed(context),
                         ),
@@ -537,14 +580,17 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
     );
   }
 
-  String _followLabel(ProfileFollowStatus status) {
+  String _followLabel(
+    ProfileFollowStatus status, {
+    required bool followsYou,
+  }) {
     switch (status) {
       case ProfileFollowStatus.accepted:
         return 'Following';
       case ProfileFollowStatus.pending:
         return 'Requested';
       case ProfileFollowStatus.none:
-        return 'Follow';
+        return followsYou ? 'Follow Back' : 'Follow';
     }
   }
 }

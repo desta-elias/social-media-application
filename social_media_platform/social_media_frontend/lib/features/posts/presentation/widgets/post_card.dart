@@ -3,6 +3,7 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/app_avatar.dart';
+import '../../../chat/presentation/widgets/share_post_sheet.dart';
 import '../../domain/post_model.dart';
 import 'post_media_gallery.dart';
 
@@ -17,6 +18,7 @@ class PostCard extends StatelessWidget {
     this.onTapLikesCount,
     this.onTapComment,
     this.onToggleBookmark,
+    this.onShareToChat,
     this.onEditPost,
     this.onDeletePost,
   });
@@ -29,6 +31,7 @@ class PostCard extends StatelessWidget {
   final VoidCallback? onTapLikesCount;
   final VoidCallback? onTapComment;
   final VoidCallback? onToggleBookmark;
+  final VoidCallback? onShareToChat;
   final VoidCallback? onEditPost;
   final VoidCallback? onDeletePost;
 
@@ -183,6 +186,17 @@ class PostCard extends StatelessWidget {
                       '${post.commentsCount}',
                       style: theme.textTheme.labelLarge,
                     ),
+                  ),
+                  IconButton(
+                    key: ValueKey('share-btn-${post.id}'),
+                    onPressed: onShareToChat ??
+                        () => showModalBottomSheet<void>(
+                              context: context,
+                              isScrollControlled: true,
+                              builder: (_) => SharePostSheet(post: post),
+                            ),
+                    icon: const Icon(Icons.send_outlined),
+                    tooltip: 'Share to chat',
                   ),
                   const Spacer(),
                   IconButton(

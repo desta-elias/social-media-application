@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
+import '../../authentication/presentation/auth_provider.dart';
 import '../data/notifications_repository.dart';
 import '../domain/notification_model.dart';
 
@@ -44,6 +45,7 @@ class NotificationsState {
 
 final notificationsProvider =
     StateNotifierProvider<NotificationsNotifier, NotificationsState>((ref) {
+  ref.watch(authStateProvider.select((s) => s.user?.id));
   return NotificationsNotifier(ref.watch(notificationsRepositoryProvider))
     ..load();
 });
@@ -56,6 +58,7 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   NotificationsNotifier(this._repo) : super(const NotificationsState());
 
   final NotificationsRepository _repo;
+  bool _hasCompletedInitialLoad = false;
 
   Future<void> load({int page = 1}) async {
     state = state.copyWith(isLoading: true, clearError: true);
@@ -66,6 +69,7 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
       ]);
       final list = results[0] as PaginatedNotificationsResult;
       final unread = results[1] as int;
+      _hasCompletedInitialLoad = true;
       state = state.copyWith(
         items: page == 1 ? list.items : [...state.items, ...list.items],
         unreadCount: unread,
@@ -74,13 +78,20 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
         isLoading: false,
       );
     } on ApiException catch (e) {
+      _hasCompletedInitialLoad = true;
       state = state.copyWith(isLoading: false, errorMessage: e.message);
     } catch (_) {
+      _hasCompletedInitialLoad = true;
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'Failed to load notifications',
       );
     }
+  }
+
+  Future<void> refreshIfLoaded() async {
+    if (!_hasCompletedInitialLoad || state.isLoading) return;
+    await load();
   }
 
   Future<void> refreshUnreadCount() async {

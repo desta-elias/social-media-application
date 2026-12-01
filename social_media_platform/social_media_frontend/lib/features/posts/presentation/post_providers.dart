@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
+import '../../authentication/presentation/auth_provider.dart';
 import '../../feed/presentation/feed_provider.dart';
 import '../../media/data/media_remote_data_source.dart';
 import '../../media/domain/media_model.dart';
@@ -9,11 +10,13 @@ import '../domain/post_model.dart';
 
 final postDetailProvider =
     FutureProvider.family<PostModel, String>((ref, postId) async {
+  ref.watch(authStateProvider.select((s) => s.user?.id));
   return ref.watch(postsRepositoryProvider).getPostById(postId);
 });
 
 final userPostsProvider =
     FutureProvider.family<PaginatedPostsResult, String>((ref, userId) async {
+  ref.watch(authStateProvider.select((s) => s.user?.id));
   return ref.watch(postsRepositoryProvider).listUserPosts(userId);
 });
 

@@ -24,8 +24,11 @@ class AppRoutes {
   static String followers(String userId) => '/users/$userId/followers';
   static String following(String userId) => '/users/$userId/following';
 
-  // Reserved for future Chat module integration:
+  // Chat module routes:
   static const String chat = '/chat';
+  static const String newChat = '/chat/new';
+  static String chatConversation(String conversationId) =>
+      '/chat/$conversationId';
 }
 
 class NavDestinationConfig {
@@ -69,6 +72,13 @@ const List<NavDestinationConfig> primaryNavDestinations = [
     route: AppRoutes.create,
     icon: Icons.add_box_outlined,
     activeIcon: Icons.add_box_rounded,
+  ),
+  NavDestinationConfig(
+    id: 'chat',
+    label: 'Chat',
+    route: AppRoutes.chat,
+    icon: Icons.chat_bubble_outline_rounded,
+    activeIcon: Icons.chat_bubble_rounded,
   ),
   NavDestinationConfig(
     id: 'notifications',

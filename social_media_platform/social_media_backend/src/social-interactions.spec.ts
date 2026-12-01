@@ -165,9 +165,32 @@ describe('Social Interactions Unit Tests', () => {
     const follows: Follow[] = [];
     const targetPrivateUser = Object.assign(new User(), {
       id: userA,
+      username: 'user_a',
       isActive: true,
-      profile: Object.assign(new Profile(), { isPrivate: true }),
+      profile: Object.assign(new Profile(), { fullName: 'User A', isPrivate: true }),
     });
+    const requesterPublicUser = Object.assign(new User(), {
+      id: userB,
+      username: 'user_b',
+      isActive: true,
+      profile: Object.assign(new Profile(), { fullName: 'User B', isPrivate: false }),
+    });
+
+    const matchesWhere = (f: Follow, where: Record<string, unknown>): boolean =>
+      Object.entries(where).every(([k, v]) => {
+        const val = (f as unknown as Record<string, unknown>)[k];
+        if (v && typeof v === 'object' && '_value' in (v as Record<string, unknown>)) {
+          const arr = (v as { _value?: unknown[] })._value ?? [];
+          return arr.includes(val);
+        }
+        return val === v;
+      });
+
+    const hydrateFollow = (f: Follow): Follow =>
+      Object.assign(new Follow(), f, {
+        follower: f.followerId === userA ? targetPrivateUser : requesterPublicUser,
+        following: f.followingId === userA ? targetPrivateUser : requesterPublicUser,
+      });
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -176,12 +199,17 @@ describe('Social Interactions Unit Tests', () => {
           provide: getRepositoryToken(Follow),
           useValue: {
             findOne: vi.fn(async ({ where }: { where: Record<string, unknown> }) =>
-              follows.find((f) =>
-                Object.entries(where).every(
-                  ([k, v]) => (f as unknown as Record<string, unknown>)[k] === v,
-                ),
-              ) ?? null,
+              follows.find((f) => matchesWhere(f, where)) ?? null,
             ),
+            find: vi.fn(async ({ where }: { where: Record<string, unknown> }) =>
+              follows.filter((f) => matchesWhere(f, where)),
+            ),
+            findAndCount: vi.fn(async ({ where }: { where: Record<string, unknown> }) => {
+              const matched = follows
+                .filter((f) => matchesWhere(f, where))
+                .map(hydrateFollow);
+              return [matched, matched.length];
+            }),
             create: vi.fn((d: Partial<Follow>) =>
               Object.assign(new Follow(), { id: randomUUID(), createdAt: new Date(), ...d }),
             ),
@@ -191,14 +219,23 @@ describe('Social Interactions Unit Tests', () => {
               else follows.push(f);
               return f;
             }),
-            count: vi.fn(async () =>
-              follows.filter((f) => f.status === FollowStatus.ACCEPTED).length,
+            remove: vi.fn(async (f: Follow) => {
+              const idx = follows.findIndex((x) => x.id === f.id);
+              if (idx >= 0) follows.splice(idx, 1);
+              return f;
+            }),
+            count: vi.fn(async ({ where }: { where: Record<string, unknown> }) =>
+              follows.filter((f) => matchesWhere(f, where)).length,
             ),
           },
         },
         {
           provide: getRepositoryToken(User),
-          useValue: { findOne: vi.fn(async () => targetPrivateUser) },
+          useValue: {
+            findOne: vi.fn(async ({ where }: { where: { id: string } }) =>
+              where.id === userA ? targetPrivateUser : requesterPublicUser,
+            ),
+          },
         },
         {
           provide: NotificationsService,
@@ -213,19 +250,59 @@ describe('Social Interactions Unit Tests', () => {
       BadRequestException,
     );
 
+    // 1. UserB sends follow request to private UserA
     const pending = await followsService.followUser(userB, userA);
     expect(pending.status).toBe(FollowStatus.PENDING);
 
-    // UserB cannot accept their own follow request to UserA
+    // 2. UserA sees incoming request with followStatus: NONE (can follow back)
+    const incoming1 = await followsService.listIncomingRequests(userA, { page: 1, limit: 20 });
+    expect(incoming1.items).toHaveLength(1);
+    expect(incoming1.items[0].followStatus).toBe('NONE');
+
+    // 3. UserA rejects, UserB re-requests
+    await followsService.rejectFollowRequest(userA, follows[0].id);
+    expect(follows).toHaveLength(0);
+    const reRequested = await followsService.followUser(userB, userA);
+    expect(reRequested.status).toBe(FollowStatus.PENDING);
+
+    // 4. UserB cannot accept their own follow request to UserA
     await expect(
       followsService.acceptFollowRequest(userB, follows[0].id),
     ).rejects.toThrow(ForbiddenException);
 
+    // 5. UserA accepts request and follows UserB back
     const accepted = await followsService.acceptFollowRequest(
       userA,
       follows[0].id,
     );
     expect(accepted.status).toBe(FollowStatus.ACCEPTED);
+    expect(accepted.followerId).toBe(userB);
+    expect(accepted.followStatus).toBe('NONE');
+
+    const followersBeforeFollowBack = await followsService.listFollowers(
+      userA,
+      userA,
+      { page: 1, limit: 20 },
+    );
+    expect(followersBeforeFollowBack.items[0]).toMatchObject({
+      userId: userB,
+      followStatus: 'NONE',
+      followsYou: true,
+    });
+
+    const followBack = await followsService.followUser(userA, userB);
+    expect(followBack.status).toBe(FollowStatus.ACCEPTED);
+
+    const followersAfterFollowBack = await followsService.listFollowers(
+      userA,
+      userA,
+      { page: 1, limit: 20 },
+    );
+    expect(followersAfterFollowBack.items[0]).toMatchObject({
+      userId: userB,
+      followStatus: 'ACCEPTED',
+      followsYou: true,
+    });
   });
 
   it('enforces bookmark privacy and notification ownership', async () => {

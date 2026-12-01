@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
+import '../../authentication/presentation/auth_provider.dart';
 import '../../feed/presentation/feed_provider.dart';
 import '../../posts/data/posts_repository.dart';
 import '../../posts/domain/post_model.dart';
@@ -42,6 +43,7 @@ class BookmarksState {
 
 final bookmarksProvider =
     StateNotifierProvider<BookmarksNotifier, BookmarksState>((ref) {
+  ref.watch(authStateProvider.select((s) => s.user?.id));
   return BookmarksNotifier(ref)..load();
 });
 

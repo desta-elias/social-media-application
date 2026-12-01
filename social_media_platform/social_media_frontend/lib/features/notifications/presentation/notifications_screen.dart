@@ -6,11 +6,29 @@ import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_avatar.dart';
+import '../../follows/presentation/follows_provider.dart';
+import '../../profiles/presentation/profile_provider.dart';
 import '../domain/notification_model.dart';
 import 'notifications_provider.dart';
 
-class NotificationsScreen extends ConsumerWidget {
+class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
+
+  @override
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(notificationsProvider.notifier).refreshIfLoaded();
+      }
+    });
+  }
 
   void _handleTap(
     BuildContext context,
@@ -30,12 +48,22 @@ class NotificationsScreen extends ConsumerWidget {
         }
         break;
       case NotificationType.followRequest:
+        ref.invalidate(followRequestsProvider);
         context.push(AppRoutes.followRequests);
         break;
       case NotificationType.newFollow:
       case NotificationType.followRequestAccepted:
         if (item.actor != null) {
+          ref.invalidate(profileByUsernameProvider(item.actor!.username));
+          ref.invalidate(myProfileProvider);
           context.push(AppRoutes.profileByUsername(item.actor!.username));
+        }
+        break;
+      case NotificationType.newMessage:
+        if (item.entityId != null) {
+          context.push(AppRoutes.chatConversation(item.entityId!));
+        } else {
+          context.go(AppRoutes.chat);
         }
         break;
       case NotificationType.unknown:
@@ -55,13 +83,15 @@ class NotificationsScreen extends ConsumerWidget {
       case NotificationType.newFollow:
       case NotificationType.followRequestAccepted:
         return Icons.how_to_reg_rounded;
+      case NotificationType.newMessage:
+        return Icons.mark_chat_unread_rounded;
       case NotificationType.unknown:
         return Icons.notifications_rounded;
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final state = ref.watch(notificationsProvider);
     final theme = Theme.of(context);
 

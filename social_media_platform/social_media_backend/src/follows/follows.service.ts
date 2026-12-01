@@ -5,12 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { NotificationType } from '../notifications/entities/notification.entity.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PostPaginationDto } from '../posts/dto/post-query.dto.js';
 import { User } from '../users/entities/user.entity.js';
 import { Follow, FollowStatus } from './entities/follow.entity.js';
+
+export type RelationshipFollowStatus = 'NONE' | 'PENDING' | 'ACCEPTED';
 
 @Injectable()
 export class FollowsService {
@@ -114,11 +116,18 @@ export class FollowsService {
       take: limit,
     });
 
+    const requesterIds = requests.map((req) => req.followerId);
+    const { outgoingStatusMap } = await this.getRelationshipMaps(
+      userId,
+      requesterIds,
+    );
+
     return {
       items: requests.map((req) => ({
         id: req.id,
         followerId: req.followerId,
         status: req.status,
+        followStatus: outgoingStatusMap.get(req.followerId) ?? 'NONE',
         createdAt: req.createdAt,
         follower: {
           id: req.follower?.id ?? req.followerId,
@@ -167,9 +176,15 @@ export class FollowsService {
       });
     }
 
+    const reverseFollow = await this.followsRepository.findOne({
+      where: { followerId: userId, followingId: request.followerId },
+    });
+
     return {
       id: request.id,
+      followerId: request.followerId,
       status: request.status,
+      followStatus: (reverseFollow?.status ?? 'NONE') as RelationshipFollowStatus,
     };
   }
 
@@ -218,6 +233,10 @@ export class FollowsService {
       take: limit,
     });
 
+    const userIds = items.map((f) => f.followerId);
+    const { outgoingStatusMap, incomingAcceptedSet } =
+      await this.getRelationshipMaps(viewerId, userIds);
+
     return {
       items: items.map((f) => ({
         userId: f.followerId,
@@ -226,6 +245,12 @@ export class FollowsService {
           f.follower?.profile?.fullName ?? f.follower?.username ?? 'User',
         avatarUrl: f.follower?.profile?.avatarUrl ?? null,
         followedAt: f.createdAt,
+        followStatus:
+          f.followerId === viewerId
+            ? ('NONE' as RelationshipFollowStatus)
+            : (outgoingStatusMap.get(f.followerId) ?? 'NONE'),
+        followsYou:
+          f.followerId !== viewerId && incomingAcceptedSet.has(f.followerId),
       })),
       meta: {
         page,
@@ -259,6 +284,10 @@ export class FollowsService {
       take: limit,
     });
 
+    const userIds = items.map((f) => f.followingId);
+    const { outgoingStatusMap, incomingAcceptedSet } =
+      await this.getRelationshipMaps(viewerId, userIds);
+
     return {
       items: items.map((f) => ({
         userId: f.followingId,
@@ -267,6 +296,12 @@ export class FollowsService {
           f.following?.profile?.fullName ?? f.following?.username ?? 'User',
         avatarUrl: f.following?.profile?.avatarUrl ?? null,
         followedAt: f.createdAt,
+        followStatus:
+          f.followingId === viewerId
+            ? ('NONE' as RelationshipFollowStatus)
+            : (outgoingStatusMap.get(f.followingId) ?? 'NONE'),
+        followsYou:
+          f.followingId !== viewerId && incomingAcceptedSet.has(f.followingId),
       })),
       meta: {
         page,
@@ -275,6 +310,52 @@ export class FollowsService {
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
     };
+  }
+
+  private async getRelationshipMaps(
+    viewerId: string,
+    targetUserIds: string[],
+  ): Promise<{
+    outgoingStatusMap: Map<string, RelationshipFollowStatus>;
+    incomingAcceptedSet: Set<string>;
+  }> {
+    const outgoingStatusMap = new Map<string, RelationshipFollowStatus>();
+    const incomingAcceptedSet = new Set<string>();
+
+    const uniqueTargetIds = [
+      ...new Set(targetUserIds.filter((id) => id && id !== viewerId)),
+    ];
+    if (
+      uniqueTargetIds.length === 0 ||
+      typeof this.followsRepository.find !== 'function'
+    ) {
+      return { outgoingStatusMap, incomingAcceptedSet };
+    }
+
+    const [outgoingRows, incomingRows] = await Promise.all([
+      this.followsRepository.find({
+        where: {
+          followerId: viewerId,
+          followingId: In(uniqueTargetIds),
+        },
+      }),
+      this.followsRepository.find({
+        where: {
+          followerId: In(uniqueTargetIds),
+          followingId: viewerId,
+          status: FollowStatus.ACCEPTED,
+        },
+      }),
+    ]);
+
+    for (const row of outgoingRows) {
+      outgoingStatusMap.set(row.followingId, row.status);
+    }
+    for (const row of incomingRows) {
+      incomingAcceptedSet.add(row.followerId);
+    }
+
+    return { outgoingStatusMap, incomingAcceptedSet };
   }
 
   async getCounts(userId: string) {

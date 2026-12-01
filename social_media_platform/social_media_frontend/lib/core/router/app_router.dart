@@ -6,6 +6,9 @@ import '../../features/authentication/presentation/auth_provider.dart';
 import '../../features/authentication/presentation/login_screen.dart';
 import '../../features/authentication/presentation/register_screen.dart';
 import '../../features/bookmarks/presentation/bookmarks_screen.dart';
+import '../../features/chat/presentation/screens/chat_screen.dart';
+import '../../features/chat/presentation/screens/conversations_screen.dart';
+import '../../features/chat/presentation/screens/new_chat_screen.dart';
 import '../../features/feed/presentation/explore_screen.dart';
 import '../../features/feed/presentation/home_feed_screen.dart';
 import '../../features/follows/presentation/follow_list_screen.dart';
@@ -112,6 +115,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
+                path: AppRoutes.chat,
+                name: 'chat_conversations',
+                builder: (context, state) => const ConversationsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
                 path: AppRoutes.notifications,
                 name: 'notifications',
                 builder: (context, state) => const NotificationsScreen(),
@@ -172,6 +184,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => FollowListScreen(
           userId: state.pathParameters['id']!,
           kind: FollowListKind.following,
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.newChat,
+        name: 'new_chat',
+        builder: (context, state) => const NewChatScreen(),
+      ),
+      GoRoute(
+        path: '/chat/:id',
+        name: 'chat_conversation',
+        builder: (context, state) => ChatScreen(
+          conversationId: state.pathParameters['id']!,
         ),
       ),
     ],

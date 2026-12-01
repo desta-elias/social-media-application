@@ -52,12 +52,14 @@ class FollowRequestItem {
     required this.followerId,
     required this.createdAt,
     required this.follower,
+    this.followStatus = ProfileFollowStatus.none,
   });
 
   final String id;
   final String followerId;
   final DateTime createdAt;
   final FollowRequestUser follower;
+  final ProfileFollowStatus followStatus;
 
   factory FollowRequestItem.fromJson(Map<String, dynamic> json) {
     return FollowRequestItem(
@@ -67,6 +69,9 @@ class FollowRequestItem {
           DateTime.now(),
       follower: FollowRequestUser.fromJson(
         (json['follower'] as Map<String, dynamic>?) ?? const {},
+      ),
+      followStatus: ProfileFollowStatus.fromString(
+        json['followStatus']?.toString(),
       ),
     );
   }
@@ -79,6 +84,8 @@ class FollowUserListItem {
     required this.fullName,
     this.avatarUrl,
     this.followedAt,
+    this.followStatus = ProfileFollowStatus.none,
+    this.followsYou = false,
   });
 
   final String userId;
@@ -86,6 +93,23 @@ class FollowUserListItem {
   final String fullName;
   final String? avatarUrl;
   final DateTime? followedAt;
+  final ProfileFollowStatus followStatus;
+  final bool followsYou;
+
+  FollowUserListItem copyWith({
+    ProfileFollowStatus? followStatus,
+    bool? followsYou,
+  }) {
+    return FollowUserListItem(
+      userId: userId,
+      username: username,
+      fullName: fullName,
+      avatarUrl: avatarUrl,
+      followedAt: followedAt,
+      followStatus: followStatus ?? this.followStatus,
+      followsYou: followsYou ?? this.followsYou,
+    );
+  }
 
   factory FollowUserListItem.fromJson(Map<String, dynamic> json) {
     return FollowUserListItem(
@@ -96,6 +120,10 @@ class FollowUserListItem {
       followedAt: json['followedAt'] != null
           ? DateTime.tryParse(json['followedAt'].toString())
           : null,
+      followStatus: ProfileFollowStatus.fromString(
+        json['followStatus']?.toString(),
+      ),
+      followsYou: json['followsYou'] == true,
     );
   }
 }

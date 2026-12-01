@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './auth/auth.module.js';
 import { BookmarksModule } from './bookmarks/bookmarks.module.js';
+import { ChatModule } from './chat/chat.module.js';
 import { CommentsModule } from './comments/comments.module.js';
 import appConfig from './config/app.config.js';
 import authConfig from './config/auth.config.js';
@@ -68,6 +69,7 @@ import { UsersModule } from './users/users.module.js';
     FollowsModule,
     BookmarksModule,
     NotificationsModule,
+    ChatModule,
   ],
   providers: [
     {

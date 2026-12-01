@@ -1,11 +1,11 @@
-# Social Media Platform (Phases 1–3)
+# Social Media Platform (Phases 1–4)
 
-A modular, production-oriented Social Media platform built as two completely independent repositories under `social_media_platform/`:
+A modular, production-oriented Social Media and Real-Time Messaging platform built as two completely independent repositories under `social_media_platform/`:
 
-1. **`social_media_frontend/`** — Flutter & Dart mobile client (Riverpod, GoRouter `StatefulShellRoute`, Dio with single-flight refresh, `flutter_secure_storage`, `cached_network_image`, `image_picker`, `video_player`, light/dark Material 3 design system).
-2. **`social_media_backend/`** — NestJS & TypeScript modular monolith backend (PostgreSQL, TypeORM with migrations, Argon2id, JWT + refresh token rotation, Swagger, Helmet, rate limiting, versioned `/api/v1/` endpoints).
+1. **`social_media_frontend/`** — Flutter & Dart mobile client (Riverpod, GoRouter `StatefulShellRoute`, Dio with single-flight refresh, `flutter_secure_storage`, `cached_network_image`, `image_picker`, `video_player`, `file_picker`, `socket_io_client`, light/dark Material 3 design system).
+2. **`social_media_backend/`** — NestJS & TypeScript modular monolith backend (PostgreSQL, TypeORM with migrations, Argon2id, JWT + refresh token rotation, Socket.IO WebSocket Gateway, Swagger, Helmet, rate limiting, versioned `/api/v1/` endpoints).
 
-Both projects preserve clean boundaries for future **Chat module** integration (`users.id` UUID permanent shared identity, shared JWT auth, centralized `AppRoutes` + reserved `/chat` destination, and extensible `notifications`).
+Both Social Media and Chat share one identity (`users.id` UUID), one PostgreSQL database, one JWT authentication layer, and one API/Socket.IO server.
 
 ---
 
@@ -23,18 +23,23 @@ Both projects preserve clean boundaries for future **Chat module** integration (
 - `comments/` — Top-level comments & nested replies (`POST/GET /posts/:id/comments`, `POST /comments/:id/replies`, `PATCH/DELETE /comments/:id`)
 - `follows/` — Public & private account follow workflow, accept/reject incoming requests, followers & following lists
 - `bookmarks/` — Private saved posts (`POST/DELETE /posts/:id/bookmark`, `GET /users/me/bookmarks`)
-- `notifications/` — In-app notifications (`GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all`)
+- `notifications/` — In-app notifications (`NEW_MESSAGE`, likes, comments, replies, follows; `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all`)
+- `chat/` — Real-Time Chat & Messaging module:
+  - Entities: `conversations`, `conversation_participants`, `messages`, `message_attachments`, `message_reactions`
+  - Services: `PresenceService` (multi-device socket presence + typing viewer tracking + WS rate limiting), `ChatService` (1-to-1 canonical `direct_key` conversations, search, mute/archive/soft-delete preferences, validated chat attachments), `MessageService` (cursor pagination, idempotent `clientMessageId`, reply/edit/soft-delete, `SENT`->`DELIVERED`->`READ` receipts, reactions, privacy-aware `POST_SHARE` hydration, `NEW_MESSAGE` notification dispatch)
+  - Gateway: `ChatGateway` (JWT handshake verification on Socket.IO, room sync, `connection:ready`, presence, typing, real-time messages/edits/deletes/receipts/reactions)
 
 ### Frontend Structure (`social_media_frontend/lib/`)
-- `core/` — `AppConfig` (with `resolveMediaUrl`), `Dio` + `AuthInterceptor`, `TokenStorageService`, `AppRoutes` + `GoRouter` (`StatefulShellRoute.indexedStack`), `MainScaffold` (5-tab bottom navigation), Material 3 light/dark `AppTheme`
+- `core/` — `AppConfig` (`apiBaseUrl`, `socketBaseUrl`, `resolveMediaUrl`), `Dio` + `AuthInterceptor`, `TokenStorageService`, `AppRoutes` + `GoRouter` (`StatefulShellRoute.indexedStack`), `MainScaffold` (6-tab bottom navigation: Home, Explore, Create, Chat with unread badge, Activity with unread badge, Profile), Material 3 light/dark `AppTheme`
 - `features/authentication/` — Login, Register, `AuthNotifier` session restoration
 - `features/feed/` — `HomeFeedScreen` (cursor infinite scroll, pull-to-refresh, optimistic like/bookmark), `ExploreScreen` (real user search + discovery grid)
-- `features/posts/` — `CreatePostScreen` (multi-image/video picker, progress bar, cancel upload, visibility/comments toggles), `PostDetailScreen`, `PostCard`, `PostMediaGallery` (image carousel + `VideoPlayer`)
+- `features/posts/` — `CreatePostScreen`, `PostDetailScreen`, `PostCard` (with Share-to-Chat), `PostMediaGallery`
 - `features/comments/` — `CommentsSection` (comments, nested replies, edit/delete)
 - `features/follows/` — `FollowRequestsScreen` (accept/reject), `FollowListScreen` (followers/following)
 - `features/bookmarks/` — `BookmarksScreen` (private saved posts)
-- `features/notifications/` — `NotificationsScreen` + unread badge counter
-- `features/profiles/` — `ProfileScreen` (Follow/Requested/Following button, private account lock, posts list), `EditProfileScreen` (includes Private Account toggle)
+- `features/notifications/` — `NotificationsScreen` (including `NEW_MESSAGE` tap-to-open chat thread) + unread badge counter
+- `features/profiles/` — `ProfileScreen` (Follow/Requested/Following + real `Message` button starting/opening direct chat), `EditProfileScreen`
+- `features/chat/` — `ChatSocketService`, `ChatRepository`, `ConversationsNotifier`, `ChatMessagesNotifier`, `ConversationsScreen` (search, mute/archive/delete, online dot, typing preview, unread count), `ChatScreen` (real-time messages, typing indicator, delivery/read ticks, media/file upload, reply, edit, delete, reactions, shared post cards), `NewChatScreen`, `SharePostSheet`
 
 ---
 
@@ -70,7 +75,7 @@ Start PostgreSQL (optional Docker):
 ```bash
 docker compose up -d
 ```
-Apply all migrations (`InitialSetup`, `CreateAuthUsersProfiles`, `CreateSocialMediaCore`):
+Apply all migrations (`InitialSetup`, `CreateAuthUsersProfiles`, `CreateSocialMediaCore`, `CreateChatModule`):
 ```bash
 npm run migration:run
 ```
@@ -81,6 +86,7 @@ npm run start:dev
 ```
 - Health endpoint: `GET http://localhost:3000/api/v1/health`
 - Swagger UI: `http://localhost:3000/api/docs`
+- Socket.IO endpoint: `ws://localhost:3000` (JWT passed via `auth: { token }`)
 
 ```bash
 npm run build
@@ -118,25 +124,42 @@ flutter test
 
 ---
 
-## 3. Phase 3 API Endpoints Summary
+## 3. API & WebSocket Endpoints Summary
 
-- **Media**: `POST /api/v1/media/upload`, `POST /api/v1/media/presign`, `DELETE /api/v1/media/:id`
-- **Posts**: `POST /api/v1/posts`, `GET /api/v1/posts/:id`, `PATCH /api/v1/posts/:id`, `DELETE /api/v1/posts/:id`, `GET /api/v1/users/:id/posts`
-- **Feed**: `GET /api/v1/feed?cursor=&limit=15`
-- **Likes**: `POST /api/v1/posts/:id/like`, `DELETE /api/v1/posts/:id/like`, `GET /api/v1/posts/:id/likes`
-- **Comments**: `POST /api/v1/posts/:id/comments`, `GET /api/v1/posts/:id/comments`, `PATCH /api/v1/comments/:id`, `DELETE /api/v1/comments/:id`, `POST /api/v1/comments/:id/replies`
-- **Follows**: `POST /api/v1/users/:id/follow`, `DELETE /api/v1/users/:id/follow`, `GET /api/v1/users/:id/followers`, `GET /api/v1/users/:id/following`, `GET /api/v1/users/me/follow-requests`, `POST /api/v1/users/me/follow-requests/:id/accept`, `POST /api/v1/users/me/follow-requests/:id/reject`
-- **Bookmarks**: `POST /api/v1/posts/:id/bookmark`, `DELETE /api/v1/posts/:id/bookmark`, `GET /api/v1/users/me/bookmarks`
-- **Notifications**: `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `PATCH /api/v1/notifications/:id/read`, `PATCH /api/v1/notifications/read-all`
+### Social Media REST (`/api/v1/*`)
+- **Media**: `POST /media/upload`, `POST /media/presign`, `DELETE /media/:id`
+- **Posts**: `POST /posts`, `GET /posts/:id`, `PATCH /posts/:id`, `DELETE /posts/:id`, `GET /users/:id/posts`
+- **Feed**: `GET /feed?cursor=&limit=15`
+- **Likes**: `POST /posts/:id/like`, `DELETE /posts/:id/like`, `GET /posts/:id/likes`
+- **Comments**: `POST /posts/:id/comments`, `GET /posts/:id/comments`, `PATCH /comments/:id`, `DELETE /comments/:id`, `POST /comments/:id/replies`
+- **Follows**: `POST /users/:id/follow`, `DELETE /users/:id/follow`, `GET /users/:id/followers`, `GET /users/:id/following`, `GET /users/me/follow-requests`, `POST /users/me/follow-requests/:id/accept`, `POST /users/me/follow-requests/:id/reject`
+- **Bookmarks**: `POST /posts/:id/bookmark`, `DELETE /posts/:id/bookmark`, `GET /users/me/bookmarks`
+- **Notifications**: `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all`
+
+### Chat & Messaging REST (`/api/v1/chat/*`)
+- `POST /chat/conversations/direct` — Start or retrieve 1-to-1 direct conversation
+- `GET /chat/conversations?page=&limit=&search=&archived=` — Paginated & searchable conversation list
+- `GET /chat/conversations/:id` — Conversation details (membership enforced)
+- `PATCH /chat/conversations/:id/preferences` — Mute / archive / soft-delete conversation for self
+- `GET /chat/unread-count` — Total unread message count across non-archived conversations
+- `GET /chat/conversations/:id/messages?cursor=&limit=&search=` — Cursor-paginated history & message search
+- `POST /chat/conversations/:id/messages` — Send message (`TEXT`, `IMAGE`, `VIDEO`, `FILE`, `POST_SHARE`)
+- `POST /chat/conversations/:id/read` — Mark messages read and emit read receipts
+- `PATCH /chat/messages/:id` — Sender-only edit
+- `DELETE /chat/messages/:id` — Sender-only soft-delete
+- `POST /chat/messages/:id/reactions` / `DELETE /chat/messages/:id/reactions` — Add/remove emoji reactions
+- `POST /chat/attachments/upload` & `GET /chat/attachments/:id` — Validated attachment upload & authorized retrieval
+
+### Socket.IO Events
+- **Server -> Client**: `connection:ready`, `user:online`, `user:offline`, `message:new`, `message:updated`, `message:deleted`, `message:delivered`, `message:read`, `message:reaction:updated`, `typing:start`, `typing:stop`, `error`
+- **Client -> Server (with acks)**: `conversation:join`, `conversation:leave`, `message:send`, `message:edit`, `message:delete`, `message:delivered`, `message:read`, `typing:start`, `typing:stop`, `message:reaction:add`, `message:reaction:remove`
 
 ---
 
 ## 4. End-to-End Manual Testing Steps
-1. Register two accounts (`user_a` and `user_b`) on the mobile client.
-2. On `user_a`, open **Profile -> Edit Profile**, enable **Private Account**, and save.
-3. On `user_a`, open the **Create** tab, add caption + photo(s)/video, publish, and verify it appears in **Home** feed.
-4. On `user_b`, use **Explore** to search for `user_a`, open their profile, verify posts are locked (`403`), and tap **Follow** (shows `Requested`).
-5. On `user_a`, open **Activity** (or **Follow Requests**), accept `user_b`'s request.
-6. On `user_b`, refresh `user_a`'s profile and **Home** feed: posts are now visible. Like, comment, reply, and bookmark a post.
-7. Verify `user_b`'s **Saved Posts** shows the bookmarked post, while `user_a`'s **Saved Posts** does not.
-8. Verify `user_a`'s **Activity** tab shows notifications and **Mark all read** clears the unread badge.
+1. Register two accounts (`user_a` and `user_b`) on two devices/emulators.
+2. On `user_a`, open **Profile -> Edit Profile**, enable **Private Account**, and save; share posts on **Create**.
+3. On `user_b`, search for `user_a` in **Explore**, follow them (and have `user_a` accept), then tap **Message** on `user_a`'s profile to start a direct chat.
+4. Exchange real-time text, photo/video, and file attachments; verify live **Online** dot, **typing...**, checkmarks (`SENT` -> `DELIVERED` -> `READ`), replies, edits, soft-deletes, and emoji reactions.
+5. Tap **Send** (Share-to-Chat) on a `PostCard` from `user_a`'s feed, send to `user_b`, and tap the shared post card inside `ChatScreen` to open `PostDetailScreen`.
+6. Background or leave the chat on `user_b`, send another message from `user_a`, verify the unread **Chat** badge and `NEW_MESSAGE` notification in **Activity** (tapping opens the thread).

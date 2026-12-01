@@ -6,11 +6,13 @@ import '../data/profiles_repository.dart';
 import '../domain/profile_model.dart';
 
 final myProfileProvider = FutureProvider<ProfileViewModel>((ref) async {
+  ref.watch(authStateProvider.select((s) => s.user?.id));
   return ref.watch(profilesRepositoryProvider).getMyProfile();
 });
 
 final profileByUsernameProvider =
     FutureProvider.family<ProfileViewModel, String>((ref, username) async {
+  ref.watch(authStateProvider.select((s) => s.user?.id));
   return ref.watch(profilesRepositoryProvider).getProfileByUsername(username);
 });
 

@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { MediaType } from '../entities/post-media.entity.js';
 import type {
   MediaStorageProvider,
+  StorageMediaType,
   UploadObjectInput,
   UploadObjectResult,
 } from './media-storage.interface.js';
@@ -45,7 +46,11 @@ export class CloudinaryMediaStorage implements MediaStorageProvider {
     });
 
     const resourceType =
-      input.mediaType === MediaType.VIDEO ? 'video' : 'image';
+      input.mediaType === MediaType.VIDEO
+        ? 'video'
+        : input.mediaType === MediaType.IMAGE
+          ? 'image'
+          : 'raw';
     const form = new FormData();
     form.append(
       'file',
@@ -82,7 +87,7 @@ export class CloudinaryMediaStorage implements MediaStorageProvider {
     };
   }
 
-  async delete(storageKey: string, mediaType?: MediaType): Promise<void> {
+  async delete(storageKey: string, mediaType?: StorageMediaType): Promise<void> {
     if (!this.cloudName || !this.apiKey || !this.apiSecret) {
       return;
     }
@@ -92,7 +97,12 @@ export class CloudinaryMediaStorage implements MediaStorageProvider {
       public_id: storageKey,
       timestamp,
     });
-    const resourceType = mediaType === MediaType.VIDEO ? 'video' : 'image';
+    const resourceType =
+      mediaType === MediaType.VIDEO
+        ? 'video'
+        : mediaType === 'FILE'
+          ? 'raw'
+          : 'image';
 
     const body = new URLSearchParams({
       public_id: storageKey,

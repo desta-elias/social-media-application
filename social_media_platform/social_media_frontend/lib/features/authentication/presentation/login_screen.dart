@@ -5,6 +5,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/theme_provider.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../domain/auth_models.dart';
@@ -69,11 +70,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final isLoading = authState.status == AuthStatus.loading;
     final errorMessage = authState.errorMessage;
 
+    final themeMode = ref.watch(themeModeProvider);
+
     return Scaffold(
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Stack(
+          children: [
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.lg),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Form(
@@ -255,6 +260,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
           ),
+            ),
+            Positioned(
+              top: AppSpacing.sm,
+              right: AppSpacing.sm,
+              child: IconButton(
+                tooltip: 'Appearance: ${themeModeLabel(themeMode)}',
+                onPressed: () => showThemePickerSheet(context, ref),
+                icon: Icon(themeModeIcon(themeMode)),
+              ),
+            ),
+          ],
         ),
       ),
     );

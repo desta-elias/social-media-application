@@ -38,6 +38,6 @@ import { S3MediaStorage } from './storage/s3-media.storage.js';
     },
     MediaService,
   ],
-  exports: [MediaService, TypeOrmModule],
+  exports: [MediaService, TypeOrmModule, MEDIA_STORAGE_PROVIDER],
 })
 export class MediaModule {}

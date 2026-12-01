@@ -18,9 +18,13 @@ export class TransformResponseInterceptor<T>
   implements NestInterceptor<T, ApiSuccessResponse<T>>
 {
   intercept(
-    _context: ExecutionContext,
+    context: ExecutionContext,
     next: CallHandler<T>,
   ): Observable<ApiSuccessResponse<T>> {
+    if (context.getType() !== 'http') {
+      return next.handle() as Observable<ApiSuccessResponse<T>>;
+    }
+
     return next.handle().pipe(
       map((data) => ({
         success: true,

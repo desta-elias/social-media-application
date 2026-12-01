@@ -7,6 +7,7 @@ import 'package:social_media_frontend/features/authentication/data/auth_reposito
 import 'package:social_media_frontend/features/authentication/presentation/auth_provider.dart';
 import 'package:social_media_frontend/features/follows/data/follows_repository.dart';
 import 'package:social_media_frontend/features/follows/domain/follow_model.dart';
+import 'package:social_media_frontend/features/follows/presentation/follow_list_screen.dart';
 import 'package:social_media_frontend/features/follows/presentation/follow_requests_screen.dart';
 import 'package:social_media_frontend/features/notifications/data/notifications_repository.dart';
 import 'package:social_media_frontend/features/notifications/domain/notification_model.dart';
@@ -233,5 +234,134 @@ void main() {
 
     expect(find.text('Requested'), findsOneWidget);
     verify(() => followsRepo.followUser('u-private')).called(1);
+  });
+
+  testWidgets('ProfileScreen shows Follow Back when followsYou is true and toggles on tap',
+      (tester) async {
+    final authRepo = MockAuthRepository();
+    final followsRepo = MockFollowsRepository();
+
+    when(() => authRepo.restoreSession()).thenAnswer(
+      (_) async => const UserModel(
+        id: 'u-1',
+        username: 'maya_lin',
+        email: 'maya@example.com',
+      ),
+    );
+    when(() => followsRepo.followUser('u-follower')).thenAnswer(
+      (_) async => const FollowActionResult(
+        followingUserId: 'u-follower',
+        status: ProfileFollowStatus.accepted,
+        followersCount: 1,
+        followingCount: 1,
+      ),
+    );
+
+    final authNotifier = AuthNotifier(authRepo);
+    await authNotifier.restoreSession();
+
+    const followerProfile = ProfileViewModel(
+      userId: 'u-follower',
+      username: 'alex_r',
+      profile: ProfileSummaryModel(
+        id: 'prof-f',
+        userId: 'u-follower',
+        fullName: 'Alex Rivera',
+      ),
+      stats: ProfileStats(),
+      relationship: ProfileRelationship(
+        followStatus: ProfileFollowStatus.none,
+        followsYou: true,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authStateProvider.overrideWith((_) => authNotifier),
+          followsRepositoryProvider.overrideWithValue(followsRepo),
+          usersRepositoryProvider.overrideWithValue(MockUsersRepository()),
+          profileByUsernameProvider('alex_r')
+              .overrideWith((_) async => followerProfile),
+          userPostsProvider('u-follower').overrideWith(
+            (_) async => const PaginatedPostsResult(items: [], page: 1, totalPages: 1, total: 0),
+          ),
+        ],
+        child: const MaterialApp(
+          home: ProfileScreen(username: 'alex_r'),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Follow Back'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('follow-btn-u-follower')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Following'), findsOneWidget);
+    verify(() => followsRepo.followUser('u-follower')).called(1);
+  });
+
+  testWidgets('FollowListScreen displays Follow Back and triggers followUser',
+      (tester) async {
+    final authRepo = MockAuthRepository();
+    final followsRepo = MockFollowsRepository();
+
+    when(() => authRepo.restoreSession()).thenAnswer(
+      (_) async => const UserModel(
+        id: 'u-1',
+        username: 'maya_lin',
+        email: 'maya@example.com',
+      ),
+    );
+    when(() => followsRepo.listFollowers('u-1')).thenAnswer(
+      (_) async => const [
+        FollowUserListItem(
+          userId: 'u-2',
+          username: 'alex_r',
+          fullName: 'Alex Rivera',
+          followStatus: ProfileFollowStatus.none,
+          followsYou: true,
+        ),
+      ],
+    );
+    when(() => followsRepo.followUser('u-2')).thenAnswer(
+      (_) async => const FollowActionResult(
+        followingUserId: 'u-2',
+        status: ProfileFollowStatus.accepted,
+        followersCount: 1,
+        followingCount: 1,
+      ),
+    );
+
+    final authNotifier = AuthNotifier(authRepo);
+    await authNotifier.restoreSession();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authStateProvider.overrideWith((_) => authNotifier),
+          followsRepositoryProvider.overrideWithValue(followsRepo),
+        ],
+        child: const MaterialApp(
+          home: FollowListScreen(
+            userId: 'u-1',
+            kind: FollowListKind.followers,
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Follow Back'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('list-follow-btn-u-2')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Following'), findsOneWidget);
+    verify(() => followsRepo.followUser('u-2')).called(1);
   });
 }

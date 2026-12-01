@@ -146,6 +146,22 @@ export class NotificationsService {
     return { updatedCount: result.affected ?? 0 };
   }
 
+  async markConversationNotificationsRead(
+    userId: string,
+    conversationId: string,
+  ): Promise<number> {
+    const result = await this.notificationsRepository.update(
+      {
+        recipientId: userId,
+        type: NotificationType.NEW_MESSAGE,
+        entityId: conversationId,
+        isRead: false,
+      },
+      { isRead: true },
+    );
+    return result.affected ?? 0;
+  }
+
   async getUnreadCount(userId: string): Promise<{ unreadCount: number }> {
     const unreadCount = await this.notificationsRepository.count({
       where: { recipientId: userId, isRead: false },

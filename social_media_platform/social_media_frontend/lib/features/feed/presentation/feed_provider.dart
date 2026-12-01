@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
+import '../../authentication/presentation/auth_provider.dart';
 import '../../posts/data/posts_repository.dart';
 import '../../posts/domain/post_model.dart';
 import '../data/feed_repository.dart';
@@ -54,6 +55,7 @@ class FeedState {
 }
 
 final feedProvider = StateNotifierProvider<FeedNotifier, FeedState>((ref) {
+  ref.watch(authStateProvider.select((s) => s.user?.id));
   return FeedNotifier(
     feedRepository: ref.watch(feedRepositoryProvider),
     postsRepository: ref.watch(postsRepositoryProvider),

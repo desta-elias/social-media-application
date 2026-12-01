@@ -5,6 +5,7 @@ enum NotificationType {
   postLike,
   postComment,
   commentReply,
+  newMessage,
   unknown;
 
   static NotificationType fromString(String? raw) {
@@ -21,6 +22,8 @@ enum NotificationType {
         return NotificationType.postComment;
       case 'COMMENT_REPLY':
         return NotificationType.commentReply;
+      case 'NEW_MESSAGE':
+        return NotificationType.newMessage;
       default:
         return NotificationType.unknown;
     }

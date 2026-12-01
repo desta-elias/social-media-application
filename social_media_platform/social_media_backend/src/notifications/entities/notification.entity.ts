@@ -16,6 +16,7 @@ export enum NotificationType {
   POST_LIKE = 'POST_LIKE',
   POST_COMMENT = 'POST_COMMENT',
   COMMENT_REPLY = 'COMMENT_REPLY',
+  NEW_MESSAGE = 'NEW_MESSAGE',
 }
 
 @Entity({ name: 'notifications' })
